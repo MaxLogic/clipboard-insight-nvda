@@ -21,9 +21,27 @@ class ReportingTests(unittest.TestCase):
 		self.assertIn("2 words", report)
 		self.assertIn("2 tokens", report)
 
-	def test_short_text_repeat_modes(self):
-		self.assertEqual(report_text("Hello", repeat_count=1), "SPELL:Hello")
-		self.assertEqual(report_text("Hello", repeat_count=2), "CHAR_DESC:Hello")
+	def test_counts_use_singular_and_plural(self):
+		self.assertEqual(report_text("a", repeat_count=0), "a. 1 character, 1 word, 1 line, 1 token")
+		self.assertTrue(report_text("a\nb", repeat_count=0).startswith("a\nb. 3 characters, 2 words, 2 lines, "))
+
+	def test_text_that_ends_its_sentence_gets_no_extra_full_stop(self):
+		# NVDA speaks a second full stop as "dot".
+		for text in ("Done.", "Really?", "Stop!", "Note:", "Wait…"):
+			report = report_text(text, repeat_count=0)
+			self.assertTrue(report.startswith(text + " "), report)
+			self.assertNotIn(text + ".", report)
+
+	def test_a_line_break_at_the_end_is_not_spoken_before_the_counts(self):
+		report = report_text("one line\r\n", repeat_count=0)
+		self.assertTrue(report.startswith("one line. 10 characters"), report)
+		self.assertIn("1 line,", report)
+
+	def test_long_text_tells_how_to_read_it_without_naming_a_key(self):
+		# The user can assign another key in Input Gestures.
+		report = report_text("word " * 300, repeat_count=0)
+		self.assertTrue(report.endswith("Press twice quickly to read it."), report)
+		self.assertNotIn("NVDA+", report)
 
 	def test_long_text_first_press_reports_metrics_without_full_text(self):
 		text = "word " * 300
@@ -36,7 +54,8 @@ class ReportingTests(unittest.TestCase):
 	def test_long_text_second_press_reads_text_with_metrics(self):
 		text = "word " * 300
 		report = report_text(text, repeat_count=1)
-		self.assertIn(text, report)
+		self.assertTrue(report.startswith(text.rstrip() + ". "), "the text is not read first")
+		self.assertNotIn("large amount", report)
 		self.assertIn("1500 characters", report)
 		self.assertIn("300 words", report)
 

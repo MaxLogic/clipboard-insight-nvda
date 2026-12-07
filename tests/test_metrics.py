@@ -42,6 +42,32 @@ class MetricsTests(unittest.TestCase):
 		self.assertFalse(metrics.tokens_estimated)
 		self.assertGreater(metrics.tokens, 0)
 
+	def test_a_line_break_at_the_end_does_not_start_another_line(self):
+		# Copying whole lines from an editor includes the last line break.
+		self.assertEqual(measure_text("one\r\ntwo\r\n").lines, 2)
+		self.assertEqual(measure_text("one\r\ntwo").lines, 2)
+		self.assertEqual(measure_text("one\n\nthree").lines, 3)
+		self.assertEqual(measure_text("").lines, 0)
+
+	def test_text_with_a_broken_surrogate_is_counted(self):
+		# Some programs put half of a surrogate pair on the clipboard.
+		metrics = measure_text("broken \udce2 text")
+		self.assertGreater(metrics.tokens, 0)
+
+	def test_fallback_is_marked_estimated_when_counting_fails(self):
+		encoding = mock.Mock()
+		encoding.encode.side_effect = RuntimeError("tokenizer broke")
+		with (
+			mock.patch("clipboardInsightLib.metrics._load_o200k_encoding", return_value=encoding),
+			mock.patch("clipboardInsightLib.metrics.log") as log,
+			mock.patch("clipboardInsightLib.metrics._tokenizer_failure_logged", False),
+		):
+			first = measure_text("fallback tokens")
+			measure_text("fallback tokens again")
+		self.assertTrue(first.tokens_estimated)
+		self.assertEqual(first.tokens, 4)
+		self.assertEqual(log.warning.call_count, 1, "the cause is logged once, not for every report")
+
 	def test_fallback_is_marked_estimated_when_tokenizer_load_fails(self):
 		with mock.patch("clipboardInsightLib.metrics._load_o200k_encoding", side_effect=ImportError):
 			metrics = measure_text("fallback tokens")

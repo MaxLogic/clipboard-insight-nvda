@@ -11,6 +11,8 @@ import markdown
 ROOT = Path(__file__).resolve().parent
 ADDON = ROOT / "addon"
 DIST = ROOT / "dist"
+# Shipped in the package root, so the licenses travel with every copy of the add-on.
+LICENSE_FILES = ("LICENSE", "THIRD-PARTY-NOTICES.md")
 
 
 def _manifest_value(key: str) -> str:
@@ -57,6 +59,8 @@ def main() -> int:
 				archive.writestr(relative.with_name("readme.html").as_posix(), _doc_html(path))
 			else:
 				archive.write(path, relative.as_posix())
+		for name in LICENSE_FILES:
+			archive.write(ROOT / name, name)
 	temp_package.replace(package)
 	print(package)
 	return 0

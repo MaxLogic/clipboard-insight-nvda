@@ -1,4 +1,5 @@
 import importlib.util
+import logging
 import subprocess
 import sys
 import types
@@ -37,8 +38,9 @@ class ScaffoldTests(unittest.TestCase):
 			self.assertIn("tiktoken", text)
 			self.assertIn("o200k_base", text)
 			self.assertIn("estimated", text)
-			self.assertIn("not logged", text)
-			self.assertIn("not logged or persisted", text)
+			self.assertIn("does not save clipboard contents", text)
+			# NVDA's own log records spoken text at these levels, so the privacy note must say so.
+			self.assertIn("Input/output or Debug", text)
 
 	def test_build_creates_addon_package(self):
 		result = subprocess.run(
@@ -60,6 +62,10 @@ class ScaffoldTests(unittest.TestCase):
 		self.assertIn("globalPlugins/clipboardInsight.py", names)
 		self.assertIn("lib/tiktoken/_tiktoken.cp313-win_amd64.pyd", names)
 		self.assertIn("lib/tiktoken/LICENSE", names)
+		self.assertIn("LICENSE", names)
+		self.assertIn("THIRD-PARTY-NOTICES.md", names)
+		self.assertIn("lib/clipboardInsightLib/_i18n.py", names)
+		self.assertFalse([name for name in names if "__pycache__" in name or name.endswith(".pyc")])
 		self.assertIn("lib/tiktoken_ext/data/o200k_base.tiktoken", names)
 		self.assertIn("lib/tiktoken_ext/openai_public.py", names)
 		self.assertTrue(any(name.startswith("lib/regex/") for name in names))
@@ -86,12 +92,19 @@ class ScaffoldTests(unittest.TestCase):
 			script=lambda **kwargs: lambda func: func,
 		)
 		speech = types.SimpleNamespace(speakSpelling=lambda *args, **kwargs: None)
+		speech_commands = types.SimpleNamespace(CallbackCommand=object)
+		log_handler = types.SimpleNamespace(log=logging.getLogger("clipboardInsightTests"))
 		ui = types.SimpleNamespace(message=lambda text: None)
 		queue_handler = types.SimpleNamespace(eventQueue=None, queueFunction=lambda queue, func, *args: func(*args))
 		original = {
 			name: sys.modules.get(name)
-			for name in ("addonHandler", "api", "ctypes", "ctypes.wintypes", "globalPluginHandler", "scriptHandler", "speech", "ui", "queueHandler")
+			for name in (
+				"addonHandler", "api", "ctypes", "ctypes.wintypes", "globalPluginHandler", "logHandler",
+				"scriptHandler", "speech", "speech.commands", "ui", "queueHandler",
+			)
 		}
+		sys.modules["logHandler"] = log_handler
+		sys.modules["speech.commands"] = speech_commands
 		sys.modules["addonHandler"] = addon_handler
 		sys.modules["api"] = api
 		sys.modules["ctypes"] = ctypes_stub
